@@ -20,7 +20,7 @@
   --ink:light-dark(#161c24,#e8edf3);--muted:light-dark(#5d6775,#9ca7b5);--line:light-dark(#e1e6ec,#2a333f);
   --acc:light-dark(#173f6b,#8cc0f5);--accSoft:light-dark(#e4eef9,#1b2e45);--ok:light-dark(#1d7a45,#6fd39a);--okSoft:light-dark(#e1f3e8,#173226);
   --bad:light-dark(#b8321c,#ff8a72);--badSoft:light-dark(#fde8e3,#3b1f19);
-  --gym:light-dark(#7a3fb0,#c99cf2);--run:light-dark(#c2560c,#ffab66);--swim:light-dark(#0a7ea4,#62cdee);--other:light-dark(#5d6775,#9ca7b5)}
+  --gym:light-dark(#7a3fb0,#c99cf2);--run:light-dark(#c2560c,#ffab66);--swim:light-dark(#0a7ea4,#62cdee);--bike:light-dark(#3f7d20,#9ad86f);--other:light-dark(#5d6775,#9ca7b5)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Manrope,-apple-system,system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
@@ -55,7 +55,7 @@ h2.today{color:var(--acc)}
 .name{font-weight:700;display:block;overflow-wrap:anywhere}
 .sub{font-size:14px;color:var(--muted);display:block}
 .dot{width:10px;height:10px;border-radius:50%;flex:none;background:var(--other)}
-.gym{background:var(--gym)}.run{background:var(--run)}.swim{background:var(--swim)}
+.gym{background:var(--gym)}.run{background:var(--run)}.swim{background:var(--swim)}.bike{background:var(--bike)}
 .check{width:34px;height:34px;flex:none;border-radius:50%;border:2.5px solid var(--line);background:none;padding:0;font-weight:800;font-size:18px;color:transparent}
 .check[aria-pressed=true]{background:var(--ok);border-color:var(--ok);color:light-dark(#fff,#0b1a12)}
 .empty{color:var(--muted);padding:12px 14px;margin:0;font-size:14px}
@@ -108,7 +108,7 @@ th{color:var(--muted);font-weight:700;border-top:0}
 <script>
 {
 const DAYS = ['Pondělí', 'Úterý', 'Středa', 'Čtvrtek', 'Pátek', 'Sobota', 'Neděle'];
-const TYPES = { gym: 'Gym', run: 'Běh', swim: 'Plavání', other: 'Jiné' };
+const TYPES = { gym: 'Gym', run: 'Běh', swim: 'Plavání', bike: 'Kolo', other: 'Jiné' };
 const DEFAULT_PLAN = [['a', 0, 'gym'], ['b', 1, 'run'], ['c', 3, 'gym'], ['d', 4, 'run'], ['e', 5, 'swim']].map(([id, day, type]) => ({ id, day, type, name: '' }));
 const LKEY = 'denik.v1';
 const $ = id => document.getElementById(id);
@@ -193,9 +193,11 @@ function progress(cur, prev) {
   if (dk === 0 && dr > 0) return time ? `▲ o ${fmtSec(dr)} déle než minule` : `▲ o ${dr} opakování víc než minule`;
   return '';
 }
+const speed = s => s.km > 0 && s.min > 0 ? `${String(Math.round(s.km / s.min * 600) / 10).replace('.', ',')} km/h` : '';
 function summary(s) {
   if (s.type === 'run') return [s.km > 0 && `${String(s.km).replace('.', ',')} km`, s.pace && `${s.pace} /km`].filter(Boolean).join(' · ') || 'km a tempo doplníš po běhu';
   if (s.type === 'swim') return [s.m > 0 && `${s.m} m`, s.min > 0 && `${s.min} min`].filter(Boolean).join(' · ') || 'klepni a zapiš';
+  if (s.type === 'bike') return [s.km > 0 && `${String(s.km).replace('.', ',')} km`, s.min > 0 && `${s.min} min`, speed(s)].filter(Boolean).join(' · ') || 'km a čas doplníš po vyjížďce';
   if (s.type === 'gym') { const n = (s.ex || []).filter(logged).length; return n ? `zapsané cviky: ${n}` : 'klepni a zapiš cviky'; }
   return s.min > 0 ? `${s.min} min` : 'klepni a zapiš';
 }
@@ -252,6 +254,7 @@ function vProg() {
   return `<h2>Týdny (od pondělí)</h2><div class="card"><table><tr><th>Týden</th><th>Splněno</th><th>Naběháno</th></tr>${wk}</table></div>
     <h2>Běhy</h2>${table('run', ['Vzdálenost', 'Tempo /km'], s => [s.km > 0 ? String(s.km).replace('.', ',') + ' km' : '', s.pace])}
     <h2>Plavání</h2>${table('swim', ['Vzdálenost', 'Čas'], s => [s.m > 0 ? s.m + ' m' : '', s.min > 0 ? s.min + ' min' : ''])}
+    <h2>Kolo</h2>${table('bike', ['Vzdálenost', 'Čas', 'Průměr'], s => [s.km > 0 ? String(s.km).replace('.', ',') + ' km' : '', s.min > 0 ? s.min + ' min' : '', speed(s)])}
     <p class="sub" style="margin:16px 4px">Vývoj jednotlivých cviků najdeš po klepnutí na cvik v záložce Cviky.</p>`;
 }
 function vPlan() {
@@ -301,6 +304,7 @@ function sessionDlg(mon, id) {
     let body = '';
     if (s.type === 'run') body = `<div class="cols">${field('km', 'Kilometry', s.km)}${field('pace', 'Tempo (min/km)', s.pace, '5:30', 'text')}</div>`;
     else if (s.type === 'swim') body = `<div class="cols">${field('m', 'Metry', s.m)}${field('min', 'Minuty', s.min)}</div>`;
+    else if (s.type === 'bike') body = `<div class="cols">${field('km', 'Kilometry', s.km)}${field('min', 'Minuty', s.min)}</div>`;
     else if (s.type === 'other') body = field('min', 'Minuty', s.min);
     else body = (woList().length ? `<label>Trénink<select id="wo">${woOptions(s.wo)}</select></label>` : '<p class="sub" style="margin:10px 0 0">Tip: v záložce Cviky si můžeš založit tréninky, třeba Workout A a B.</p>') + s.ex.map((e, i) => {
       const p = prevOf(e.id, date, mon + id);
