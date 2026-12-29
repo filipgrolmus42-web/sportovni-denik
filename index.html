@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Deník">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#173f6b">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<title>Sportovní deník</title>
+<meta name="claude:search" content="Sportovní deník s týdenním rozvrhem od pondělí do neděle: gym, běh, plavání a další aktivity k odškrtnutí. U běhu se zapisují kilometry a tempo, v posilovně cviky, série, opakování a váha s porovnáním proti minulému tréninku. Tréninkový deník do mobilu.">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+  --bg:light-dark(#fff,#0f1216);--band:light-dark(#173f6b,#132b47);--card:light-dark(#fff,#171c23);--soft:light-dark(#f2f4f7,#1d242d);
+  --ink:light-dark(#161c24,#e8edf3);--muted:light-dark(#5d6775,#9ca7b5);--line:light-dark(#e1e6ec,#2a333f);
+  --acc:light-dark(#173f6b,#8cc0f5);--accSoft:light-dark(#e4eef9,#1b2e45);--ok:light-dark(#1d7a45,#6fd39a);--okSoft:light-dark(#e1f3e8,#173226);
+  --bad:light-dark(#b8321c,#ff8a72);--badSoft:light-dark(#fde8e3,#3b1f19);
+  --gym:light-dark(#7a3fb0,#c99cf2);--run:light-dark(#c2560c,#ffab66);--swim:light-dark(#0a7ea4,#62cdee);--other:light-dark(#5d6775,#9ca7b5)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Manrope,-apple-system,system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+header{background:var(--band);color:#fff;padding:calc(env(safe-area-inset-top) + 14px) 16px 14px}
+header .in,main{max-width:640px;margin:0 auto}
+h1{font-size:30px;line-height:1.1;margin:4px 0 8px;font-weight:800}
+.wk{display:flex;align-items:center;gap:8px}
+.wk b{flex:1;text-align:center}
+.wk button{border:0;border-radius:10px;background:rgb(255 255 255/.14);color:#fff;min-width:44px;min-height:40px;font-weight:700}
+.goals{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.goals span{font-size:13px;font-weight:700;background:rgb(255 255 255/.14);border-radius:99px;padding:4px 10px}
+.goals span.full{background:#fff;color:#173f6b}
+input,select,textarea{font:inherit;font-size:16px;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px;width:100%}
+button{font:inherit;cursor:pointer}
+button:disabled{opacity:.5}
+.btn{border:0;border-radius:12px;padding:10px 16px;min-height:44px;background:var(--acc);color:light-dark(#fff,#0b1622);font-weight:700;white-space:nowrap}
+.btn.ghost{background:var(--accSoft);color:var(--acc)}
+.btn.danger{background:var(--badSoft);color:var(--bad)}
+:focus-visible{outline:3px solid #e0a030;outline-offset:2px}
+main{padding:4px 16px calc(env(safe-area-inset-bottom) + 100px)}
+.note{margin:12px 0 0;padding:10px 12px;border-radius:12px;background:var(--badSoft);font-size:14px}
+h2{font-size:14px;color:var(--muted);margin:20px 4px 8px;font-weight:700}
+h2.today{color:var(--acc)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.card.today{border-color:var(--acc);border-width:2px}
+.day{display:flex;align-items:center;justify-content:space-between}
+.day button{border:0;background:none;color:var(--acc);font-weight:700;min-height:36px;padding:0 4px}
+.row{display:flex;align-items:center;gap:12px;padding:12px 14px;border-top:1px solid var(--line)}
+.row:first-child{border-top:0}
+.main{flex:1;cursor:pointer;background:none;border:0;padding:0;text-align:left;color:inherit;display:block}
+.name{font-weight:700;display:block;overflow-wrap:anywhere}
+.sub{font-size:14px;color:var(--muted);display:block}
+.dot{width:10px;height:10px;border-radius:50%;flex:none;background:var(--other)}
+.gym{background:var(--gym)}.run{background:var(--run)}.swim{background:var(--swim)}
+.check{width:34px;height:34px;flex:none;border-radius:50%;border:2.5px solid var(--line);background:none;padding:0;font-weight:800;font-size:18px;color:transparent}
+.check[aria-pressed=true]{background:var(--ok);border-color:var(--ok);color:light-dark(#fff,#0b1a12)}
+.empty{color:var(--muted);padding:12px 14px;margin:0;font-size:14px}
+.pad{padding:14px}
+.pad p{margin:0 0 10px;color:var(--muted);font-size:14px}
+.inline{display:flex;gap:8px;flex-wrap:wrap}
+.inline>input,.inline>select{flex:1 1 130px;width:auto}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;border:0;background:none;color:var(--muted);font-size:15px;font-weight:700;min-height:56px}
+nav button[aria-current]{color:var(--acc);box-shadow:inset 0 3px 0 var(--acc)}
+dialog{border:0;border-radius:18px;padding:18px;width:min(94vw,460px);max-height:90vh;overflow:auto;background:var(--card);color:var(--ink)}
+dialog::backdrop{background:rgb(0 0 0/.5)}
+dialog h3{margin:0 0 4px;font-size:21px;line-height:1.2;overflow-wrap:anywhere}
+label{display:block;font-size:13px;color:var(--muted);margin:10px 0 0}
+label input,label select{margin-top:3px}
+.cols{display:flex;gap:8px}.cols>label{flex:1}
+.ex{border:1px solid var(--line);border-radius:14px;padding:10px;margin-top:10px}
+.exh{display:flex;align-items:center;gap:10px}
+.exh .t{flex:1}
+.x{border:0;background:none;color:var(--muted);font-size:22px;width:40px;height:40px;flex:none}
+.up{color:var(--ok);font-weight:700;font-size:14px;display:block;margin-top:6px}
+.btns{display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap;margin-top:18px}
+table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
+td,th{text-align:left;padding:8px 10px;border-top:1px solid var(--line)}
+th{color:var(--muted);font-weight:700;border-top:0}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header><div class="in">
+  <h1>Sportovní deník</h1>
+  <div id="head" hidden>
+    <div class="wk"><button id="prev" aria-label="Předchozí týden">‹</button><b id="wkName"></b><button id="now">Dnes</button><button id="next" aria-label="Další týden">›</button></div>
+    <div class="goals" id="goals"></div>
+  </div>
+</div></header>
+<main>
+  <p class="note" id="note" hidden></p>
+  <section id="view"><p class="empty">Načítám…</p></section>
+</main>
+<nav>
+  <button data-v="week" aria-current="page">Týden</button>
+  <button data-v="ex">Cviky</button>
+  <button data-v="prog">Pokrok</button>
+  <button data-v="plan">Plán</button>
+</nav>
+<dialog id="dlg"></dialog>
+
+<script>
+{
+const DAYS = ['Pondělí', 'Úterý', 'Středa', 'Čtvrtek', 'Pátek', 'Sobota', 'Neděle'];
+const TYPES = { gym: 'Gym', run: 'Běh', swim: 'Plavání', other: 'Jiné' };
+const DEFAULT_PLAN = [['a', 0, 'gym'], ['b', 1, 'run'], ['c', 3, 'gym'], ['d', 4, 'run'], ['e', 5, 'swim']].map(([id, day, type]) => ({ id, day, type, name: '' }));
+const LKEY = 'denik.v1';
+const $ = id => document.getElementById(id);
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const clone = o => o === undefined ? o : JSON.parse(JSON.stringify(o));
+
+// ---- datumy (týden = datum pondělí) ----
+const DAY = 864e5;
+const dayNum = s => { const [y, m, d] = s.split('-').map(Number); return Math.round(Date.UTC(y, m - 1, d) / DAY); };
+const dateOf = n => new Date(n * DAY).toISOString().slice(0, 10);
+const today = () => { const n = new Date(); return dateOf(Math.round(Date.UTC(n.getFullYear(), n.getMonth(), n.getDate()) / DAY)); };
+const mondayOf = s => { const n = dayNum(s); return dateOf(n - (n + 3) % 7); };
+const addDays = (s, k) => dateOf(dayNum(s) + k);
+const fmt = s => { const [y, m, d] = s.split('-').map(Number); return `${d}. ${m}.` + (y !== new Date().getFullYear() ? ` ${y}` : ''); };
+
+// ---- data ----
+let weeks = {}, exercises = {}, plan = null, ready = false, view = 'week', shown = mondayOf(today());
+const note = t => { $('note').textContent = t || ''; $('note').hidden = !t; };
+const planItems = () => (plan || DEFAULT_PLAN);
+
+function persist() {
+  try { localStorage.setItem(LKEY, JSON.stringify({ weeks, exercises, plan })); note(''); } catch (e) { note('Data se nepodařilo uložit.'); }
+}
+const fromPlan = () => planItems().map(p => ({ id: 'p-' + p.id, tpl: p.id, day: p.day, type: p.type, name: p.name || '', done: false }));
+function sessionsOf(mon) {
+  if (weeks[mon]) return weeks[mon].sessions || [];
+  return mon >= mondayOf(today()) ? fromPlan() : [];
+}
+function editWeek(mon, fn) {
+  const list = fn(clone(sessionsOf(mon)));
+  weeks[mon] = { sessions: list };
+  persist();
+}
+function editSession(mon, id, fn) {
+  editWeek(mon, list => { const s = list.find(x => x.id === id); if (s) fn(s); return list; });
+}
+const dateOfS = (mon, s) => addDays(mon, s.day);
+const title = s => s.name || TYPES[s.type] || 'Aktivita';
+const exName = e => exercises[e.id]?.name || e.name || '?';
+
+// všechny uložené aktivity seřazené podle data
+function allSessions() {
+  return Object.keys(weeks).flatMap(mon => (weeks[mon].sessions || []).map(s => ({ mon, s, date: dateOfS(mon, s) })))
+    .sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
+}
+const logged = e => e && e.sets > 0 && e.reps > 0;
+function exHistory(exId) {
+  return allSessions().flatMap(x => (x.s.ex || []).filter(e => e.id === exId && logged(e)).map(e => ({ ...e, date: x.date, sid: x.mon + x.s.id })));
+}
+const prevOf = (exId, date, sid) => exHistory(exId).filter(h => h.date <= date && h.sid !== sid).pop();
+const exText = e => `${e.sets}×${e.reps}` + (e.kg > 0 ? ` · ${String(e.kg).replace('.', ',')} kg` : '');
+function progress(cur, prev) {
+  if (!logged(cur) || !prev) return '';
+  const dk = Math.round(((cur.kg || 0) - (prev.kg || 0)) * 100) / 100, dr = cur.sets * cur.reps - prev.sets * prev.reps;
+  if (dk > 0) return `▲ o ${String(dk).replace('.', ',')} kg víc než minule`;
+  if (dk === 0 && dr > 0) return `▲ o ${dr} opakování víc než minule`;
+  return '';
+}
+function summary(s) {
+  if (s.type === 'run') return [s.km > 0 && `${String(s.km).replace('.', ',')} km`, s.pace && `${s.pace} /km`].filter(Boolean).join(' · ') || 'km a tempo doplníš po běhu';
+  if (s.type === 'swim') return [s.m > 0 && `${s.m} m`, s.min > 0 && `${s.min} min`].filter(Boolean).join(' · ') || 'klepni a zapiš';
+  if (s.type === 'gym') { const n = (s.ex || []).filter(logged).length; return n ? `zapsané cviky: ${n}` : 'klepni a zapiš cviky'; }
+  return s.min > 0 ? `${s.min} min` : 'klepni a zapiš';
+}
+
+// ---- vykreslení ----
+const doneBtn = (s, attr) => `<button class="check" ${attr} aria-pressed="${!!s.done}" aria-label="Hotovo">✓</button>`;
+function render() {
+  document.querySelectorAll('nav button').forEach(b => b.toggleAttribute('aria-current', b.dataset.v === view));
+  $('head').hidden = !(ready && view === 'week');
+  if (!ready) return;
+  const a = document.activeElement, keep = a && $('view').contains(a) && a.id ? [a.id, a.value] : null;
+  $('view').innerHTML = ({ week: vWeek, ex: vEx, prog: vProg, plan: vPlan })[view]();
+  if (keep && $(keep[0])) { $(keep[0]).value = keep[1]; $(keep[0]).focus(); }
+}
+function vWeek() {
+  const list = sessionsOf(shown), cur = mondayOf(today());
+  $('wkName').textContent = `${fmt(shown)} – ${fmt(addDays(shown, 6))}`;
+  $('goals').innerHTML = Object.keys(TYPES).map(t => {
+    const all = list.filter(s => s.type === t), d = all.filter(s => s.done).length;
+    return all.length ? `<span class="${d === all.length ? 'full' : ''}">${TYPES[t]} ${d}/${all.length}</span>` : '';
+  }).join('');
+  let h = '';
+  if (!list.length && shown < cur) h = `<div class="card pad" style="margin-top:14px"><p>Z tohoto týdne nic zapsaného není.</p><button class="btn ghost" data-fill>Doplnit podle plánu</button></div>`;
+  return h + DAYS.map((name, i) => {
+    const date = addDays(shown, i), now = date === today(), rows = list.filter(s => s.day === i);
+    return `<div class="day"><h2 class="${now ? 'today' : ''}">${name} ${fmt(date)}${now ? ' · dnes' : ''}</h2><button data-new="${i}" aria-label="Přidat aktivitu: ${name}">+ přidat</button></div>
+      <div class="card ${now ? 'today' : ''}">${rows.length ? rows.map(s => `<div class="row">${doneBtn(s, `data-done="${esc(s.id)}"`)}
+        <span class="dot ${esc(s.type)}"></span><button class="main" data-open="${esc(s.id)}"><span class="name">${esc(title(s))}</span><span class="sub">${esc(summary(s))}</span></button></div>`).join('') : '<p class="empty">Volno</p>'}</div>`;
+  }).join('');
+}
+function vEx() {
+  const list = Object.entries(exercises).sort((a, b) => a[1].name.localeCompare(b[1].name, 'cs'));
+  return `<h2>Nový cvik</h2><form class="inline" id="exForm"><input id="exNew" placeholder="např. Bench press" maxlength="60" aria-label="Název cviku"><button class="btn">Přidat</button></form>
+    <h2>Moje cviky</h2><div class="card">${list.length ? list.map(([id, e]) => {
+      const last = exHistory(id).pop();
+      return `<div class="row"><button class="main" data-ex="${esc(id)}"><span class="name">${esc(e.name)}</span><span class="sub">${last ? `naposledy ${esc(exText(last))} (${fmt(last.date)})` : 'zatím bez výkonu'}</span></button></div>`;
+    }).join('') : '<p class="empty">Zatím žádné. Přidej je tady nebo přímo při zápisu gymu.</p>'}</div>`;
+}
+function vProg() {
+  const cur = mondayOf(today());
+  const wk = Array.from({ length: 8 }, (_, i) => addDays(cur, -7 * i)).filter(m => weeks[m] || m === cur).map(m => {
+    const l = sessionsOf(m), km = l.filter(s => s.type === 'run').reduce((n, s) => n + (s.km || 0), 0);
+    return `<tr><td>${fmt(m)}</td><td>${l.filter(s => s.done).length} z ${l.length}</td><td>${String(Math.round(km * 10) / 10).replace('.', ',')} km</td></tr>`;
+  }).join('');
+  const all = allSessions().reverse();
+  const table = (type, heads, cells) => {
+    const rows = all.filter(x => x.s.type === type && cells(x.s).some(Boolean)).slice(0, 15);
+    return rows.length ? `<div class="card"><table><tr><th>Datum</th>${heads.map(h => `<th>${h}</th>`).join('')}</tr>${rows.map(x => `<tr><td>${fmt(x.date)}</td>${cells(x.s).map(c => `<td>${esc(c || '–')}</td>`).join('')}</tr>`).join('')}</table></div>` : '<div class="card"><p class="empty">Zatím žádný zápis.</p></div>';
+  };
+  return `<h2>Týdny (od pondělí)</h2><div class="card"><table><tr><th>Týden</th><th>Splněno</th><th>Naběháno</th></tr>${wk}</table></div>
+    <h2>Běhy</h2>${table('run', ['Vzdálenost', 'Tempo /km'], s => [s.km > 0 ? String(s.km).replace('.', ',') + ' km' : '', s.pace])}
+    <h2>Plavání</h2>${table('swim', ['Vzdálenost', 'Čas'], s => [s.m > 0 ? s.m + ' m' : '', s.min > 0 ? s.min + ' min' : ''])}
+    <p class="sub" style="margin:16px 4px">Vývoj jednotlivých cviků najdeš po klepnutí na cvik v záložce Cviky.</p>`;
+}
+function vPlan() {
+  const list = [...planItems()].sort((a, b) => a.day - b.day);
+  return `<h2>Běžný týden</h2><div class="card">${list.length ? list.map(p => `<div class="row"><span class="dot ${esc(p.type)}"></span><span class="main"><span class="name">${esc(title(p))}</span><span class="sub">${DAYS[p.day]}</span></span><button class="x" data-unplan="${esc(p.id)}" aria-label="Odebrat z plánu: ${esc(title(p))}, ${DAYS[p.day]}">×</button></div>`).join('') : '<p class="empty">Plán je prázdný.</p>'}</div>
+    <h2>Přidat do plánu</h2><form class="inline" id="planForm"><select id="pDay" aria-label="Den">${DAYS.map((d, i) => `<option value="${i}">${d}</option>`).join('')}</select>
+      <select id="pType" aria-label="Sport">${Object.entries(TYPES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select>
+      <input id="pName" placeholder="Vlastní název (nepovinné)" maxlength="40" aria-label="Vlastní název"><button class="btn">Přidat</button></form>
+    <div class="card pad" style="margin-top:20px"><p>Plán se použije na nové týdny. Jeden konkrétní týden upravíš rovnou v záložce Týden. Když už jsi v tomto týdnu něco měnil a chceš ho přepsat podle plánu, použij tlačítko níže. Hotové aktivity zůstanou.</p>
+      <button class="btn ghost" id="applyBtn">Použít plán na tento týden</button></div>
+    <h2>Záloha</h2><div class="card pad"><p>Data jsou uložená jen v tomto zařízení. Občas si zkopíruj zálohu, třeba do Poznámek.</p>
+      <div class="inline"><button class="btn" id="copyBtn">Kopírovat zálohu</button><button class="btn ghost" id="impBtn">Vložit zálohu</button></div></div>`;
+}
+
+// ---- dialogy ----
+const dlg = $('dlg');
+let flush = null;
+function openDlg(html) {
+  dlg.innerHTML = html; dlg.oninput = dlg.onchange = dlg.onclick = null;
+  if (!dlg.open) dlg.showModal();
+}
+dlg.addEventListener('close', () => { flush?.(); flush = null; render(); });
+
+// cviky pro nový gym: stejné jako minule u stejného tréninku z plánu, jinak stejný den, jinak poslední gym
+function carryOver(mon, s) {
+  const date = dateOfS(mon, s);
+  const past = allSessions().filter(x => x.s.type === 'gym' && x.s.ex?.length && x.date <= date && !(x.mon === mon && x.s.id === s.id));
+  const src = past.filter(x => s.tpl && x.s.tpl === s.tpl).pop() || past.filter(x => x.s.day === s.day).pop() || (s.tpl ? null : past.pop());
+  return src ? src.s.ex.map(e => ({ id: e.id, name: exName(e) })) : [];
+}
+const num = v => { const n = parseFloat(String(v).replace(',', '.')); return n > 0 ? n : null; };
+const field = (id, label, val, ph = '', mode = 'decimal') => `<label>${label}<input id="${id}" data-f="${id}" inputmode="${mode}" value="${esc(val ?? '')}" placeholder="${esc(ph)}" autocomplete="off"></label>`;
+
+function sessionDlg(mon, id) {
+  const src = sessionsOf(mon).find(x => x.id === id); if (!src) return;
+  const s = clone(src), date = dateOfS(mon, s);
+  if (s.type === 'gym' && !s.ex) s.ex = carryOver(mon, s);
+  let timer = null, dirty = false;
+  const save = () => { clearTimeout(timer); if (!dirty) return; dirty = false; editSession(mon, id, t => Object.assign(t, clone(s))); };
+  const touch = () => { dirty = true; clearTimeout(timer); timer = setTimeout(save, 700); };
+  flush = save;
+  const lastOfType = allSessions().filter(x => x.s.type === s.type && x.date <= date && !(x.mon === mon && x.s.id === id) && (x.s.km || x.s.m || x.s.min)).pop();
+
+  function draw() {
+    let body = '';
+    if (s.type === 'run') body = `<div class="cols">${field('km', 'Kilometry', s.km)}${field('pace', 'Tempo (min/km)', s.pace, '5:30', 'text')}</div>`;
+    else if (s.type === 'swim') body = `<div class="cols">${field('m', 'Metry', s.m)}${field('min', 'Minuty', s.min)}</div>`;
+    else if (s.type === 'other') body = field('min', 'Minuty', s.min);
+    else body = s.ex.map((e, i) => {
+      const p = prevOf(e.id, date, mon + id);
+      return `<div class="ex" data-i="${i}"><div class="exh"><button class="check" data-exdone aria-pressed="${!!e.done}" aria-label="Cvik hotový: ${esc(exName(e))}">✓</button>
+        <span class="t"><span class="name">${esc(exName(e))}</span><span class="sub">${p ? `minule ${esc(exText(p))} (${fmt(p.date)})` : 'první zápis'}</span></span>
+        <button class="x" data-exdel aria-label="Odebrat cvik z tohoto tréninku">×</button></div>
+        <div class="cols">${[['sets', 'Série'], ['reps', 'Opakování'], ['kg', 'Váha (kg)']].map(([k, l]) => `<label>${l}<input data-k="${k}" inputmode="decimal" autocomplete="off" value="${esc(String(e[k] ?? '').replace('.', ','))}" placeholder="${esc(p?.[k] ?? '')}"></label>`).join('')}</div>
+        <span class="up">${esc(progress(e, p))}</span></div>`;
+    }).join('') + (() => {
+      const free = Object.entries(exercises).filter(([k]) => !s.ex.some(e => e.id === k)).sort((a, b) => a[1].name.localeCompare(b[1].name, 'cs'));
+      return `<label>Přidat cvik${free.length ? `<select id="pick"><option value="">Vyber ze svých cviků…</option>${free.map(([k, e]) => `<option value="${esc(k)}">${esc(e.name)}</option>`).join('')}</select>` : ''}</label>
+        <div class="inline" style="margin-top:8px"><input id="newEx" placeholder="Nový cvik" maxlength="60" aria-label="Nový cvik"><button class="btn ghost" id="newExBtn">Přidat</button></div>`;
+    })();
+    const last = s.type !== 'gym' && lastOfType ? `<p class="sub" style="margin:8px 0 0">Minule (${fmt(lastOfType.date)}): ${esc(summary(lastOfType.s))}</p>` : '';
+    openDlg(`<h3>${esc(title(s))}</h3><span class="sub">${DAYS[s.day]} ${fmt(date)}</span>${body}${last}
+      <label>Přesunout na den<select id="move">${DAYS.map((d, i) => `<option value="${i}" ${i === s.day ? 'selected' : ''}>${d}</option>`).join('')}</select></label>
+      <div class="btns"><button class="btn danger" id="del">Odebrat</button><button class="btn ghost" id="fin">${s.done ? 'Zrušit „hotovo“' : 'Označit jako hotové'}</button><button class="btn" id="close">Zavřít</button></div>`);
+    dlg.oninput = e => {
+      const t = e.target, row = t.closest('.ex');
+      if (t.dataset.f) { s[t.dataset.f] = t.dataset.f === 'pace' ? t.value.trim().replace(/[.,]/, ':') : num(t.value); touch(); }
+      else if (t.dataset.k) {
+        const x = s.ex[row.dataset.i]; x[t.dataset.k] = num(t.value);
+        row.querySelector('.up').textContent = progress(x, prevOf(x.id, date, mon + id)); touch();
+      }
+    };
+    const addEx = exId => { s.ex.push({ id: exId, name: exercises[exId].name }); dirty = true; save(); draw(); };
+    dlg.onchange = e => {
+      if (e.target.id === 'pick' && e.target.value) addEx(e.target.value);
+      if (e.target.id === 'move') { s.day = Number(e.target.value); dirty = true; save(); }
+    };
+    const addNew = () => {
+      const name = dlg.querySelector('#newEx').value.trim(); if (!name) return;
+      const exId = findOrAdd(name); if (s.ex.some(x => x.id === exId)) return;
+      addEx(exId);
+    };
+    dlg.onclick = e => {
+      const t = e.target.closest('button'); if (!t) return;
+      const row = t.closest('.ex');
+      if (t.id === 'close') dlg.close();
+      else if (t.id === 'newExBtn') addNew();
+      else if (t.id === 'del') { clearTimeout(timer); dirty = false; editWeek(mon, l => l.filter(x => x.id !== id)); dlg.close(); }
+      else if (t.id === 'fin') { s.done = !s.done; dirty = true; dlg.close(); }
+      else if (t.hasAttribute('data-exdone')) {
+        const x = s.ex[row.dataset.i]; x.done = !x.done;
+        if (x.done) { const p = prevOf(x.id, date, mon + id); if (p) for (const k of ['sets', 'reps', 'kg']) if (x[k] == null) x[k] = p[k]; }
+        if (x.done && s.ex.every(y => y.done)) s.done = true;
+        dirty = true; save(); draw();
+      }
+      else if (t.hasAttribute('data-exdel')) { s.ex.splice(Number(row.dataset.i), 1); dirty = true; save(); draw(); }
+    };
+    const inp = dlg.querySelector('#newEx');
+    if (inp) inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); addNew(); } };
+  }
+  draw();
+}
+function findOrAdd(name) {
+  const hit = Object.entries(exercises).find(([, e]) => e.name.toLowerCase() === name.toLowerCase());
+  if (hit) return hit[0];
+  const id = uid(); exercises[id] = { name }; persist(); return id;
+}
+function newDlg(day) {
+  openDlg(`<h3>Přidat: ${DAYS[day]} ${fmt(addDays(shown, day))}</h3>
+    <label>Sport<select id="nType">${Object.entries(TYPES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>
+    <label>Vlastní název (nepovinné)<input id="nName" maxlength="40" placeholder="např. Kolo, Nohy…"></label>
+    <div class="btns"><button class="btn ghost" id="close">Zrušit</button><button class="btn" id="ok">Přidat</button></div>`);
+  dlg.onclick = e => {
+    if (e.target.id === 'close') dlg.close();
+    if (e.target.id === 'ok') {
+      editWeek(shown, l => [...l, { id: uid(), day, type: dlg.querySelector('#nType').value, name: dlg.querySelector('#nName').value.trim(), done: false }]);
+      dlg.close();
+    }
+  };
+}
+function exDlg(id) {
+  const ex = exercises[id]; if (!ex) return;
+  const h = exHistory(id).reverse();
+  openDlg(`<h3>${esc(ex.name)}</h3>
+    <label>Název<input id="rn" value="${esc(ex.name)}" maxlength="60"></label>
+    <div class="card" style="margin-top:12px">${h.length ? `<table><tr><th>Datum</th><th>Série × opak.</th><th>Váha</th><th>Celkem opak.</th></tr>${h.map(e => `<tr><td>${fmt(e.date)}</td><td>${e.sets}×${e.reps}</td><td>${e.kg > 0 ? esc(String(e.kg).replace('.', ',')) + ' kg' : '–'}</td><td>${e.sets * e.reps}</td></tr>`).join('')}</table>` : '<p class="empty">Zatím bez výkonu.</p>'}</div>
+    <div class="btns"><button class="btn danger" id="del">Smazat cvik</button><button class="btn" id="ok">Uložit</button></div>`);
+  dlg.onclick = e => {
+    const t = e.target;
+    if (t.id === 'ok') { const name = dlg.querySelector('#rn').value.trim(); if (name) { exercises[id] = { name }; persist(); } dlg.close(); }
+    if (t.id === 'del') {
+      if (!t.dataset.sure) { t.dataset.sure = 1; t.textContent = 'Opravdu smazat?'; return; }
+      delete exercises[id]; persist(); dlg.close();
+    }
+  };
+}
+
+// ---- záloha ----
+async function copyBackup(btn) {
+  const txt = JSON.stringify({ weeks, exercises, plan });
+  try { await navigator.clipboard.writeText(txt); btn.textContent = 'Zkopírováno ✓'; }
+  catch (e) {
+    openDlg(`<h3>Záloha</h3><label>Označ a zkopíruj text<textarea id="bk" rows="8" readonly>${esc(txt)}</textarea></label><div class="btns"><button class="btn" id="close">Hotovo</button></div>`);
+    dlg.onclick = e => { if (e.target.id === 'close') dlg.close(); };
+  }
+}
+function importDlg() {
+  openDlg(`<h3>Vložit zálohu</h3><label>Text zálohy<textarea id="bk" rows="6"></textarea></label><p class="sub" id="bkMsg">Současná data se nahradí.</p>
+    <div class="btns"><button class="btn ghost" id="close">Zrušit</button><button class="btn" id="ok">Nahradit data</button></div>`);
+  dlg.onclick = e => {
+    if (e.target.id === 'close') dlg.close();
+    if (e.target.id !== 'ok') return;
+    let d; try { d = JSON.parse(dlg.querySelector('#bk').value); } catch (x) { }
+    if (!d || typeof d.weeks !== 'object' || typeof d.exercises !== 'object') { dlg.querySelector('#bkMsg').textContent = 'Tohle nevypadá jako záloha.'; return; }
+    weeks = d.weeks || {}; exercises = d.exercises || {}; plan = Array.isArray(d.plan) ? d.plan : null; persist(); dlg.close();
+  };
+}
+
+// ---- ovládání ----
+document.querySelector('nav').onclick = e => { const b = e.target.closest('[data-v]'); if (b) { view = b.dataset.v; render(); scrollTo(0, 0); } };
+$('prev').onclick = () => { shown = addDays(shown, -7); render(); };
+$('next').onclick = () => { shown = addDays(shown, 7); render(); };
+$('now').onclick = () => { shown = mondayOf(today()); render(); };
+function savePlan(items) { plan = items; persist(); render(); }
+$('view').addEventListener('click', e => {
+  const t = e.target.closest('button'); if (!t) return;
+  const d = t.dataset;
+  if (d.done) { editSession(shown, d.done, s => s.done = !s.done); render(); }
+  else if (d.open) sessionDlg(shown, d.open);
+  else if (d.new !== undefined) newDlg(Number(d.new));
+  else if (d.fill !== undefined) { editWeek(shown, () => fromPlan()); render(); }
+  else if (d.ex) exDlg(d.ex);
+  else if (d.unplan) savePlan(planItems().filter(p => p.id !== d.unplan));
+  else if (t.id === 'copyBtn') copyBackup(t);
+  else if (t.id === 'impBtn') importDlg();
+  else if (t.id === 'applyBtn') {
+    const cur = mondayOf(today());
+    editWeek(cur, l => {
+      const keep = l.filter(s => s.done || s.km || s.m || s.min || s.ex?.some(logged));
+      return [...keep, ...fromPlan().filter(p => !keep.some(k => k.id === p.id))];
+    });
+    shown = cur; view = 'week'; render();
+  }
+});
+$('view').addEventListener('submit', e => {
+  e.preventDefault();
+  if (e.target.id === 'exForm') { const n = $('exNew').value.trim(); if (n) { findOrAdd(n); $('exNew').value = ''; render(); } }
+  if (e.target.id === 'planForm') {
+    const item = { id: uid(), day: Number($('pDay').value), type: $('pType').value, name: $('pName').value.trim() };
+    $('pName').value = ''; savePlan([...planItems(), item]);
+  }
+});
+addEventListener('pagehide', () => flush?.());
+document.addEventListener('visibilitychange', () => { if (document.hidden) flush?.(); });
+
+// ---- start ----
+try { const d = JSON.parse(localStorage.getItem(LKEY)); if (d) { weeks = d.weeks || {}; exercises = d.exercises || {}; plan = d.plan || null; } }
+catch (e) { note('Uložená data se nepodařilo načíst.'); }
+navigator.storage?.persist?.();
+ready = true; render();
+}
+</script>
+</body>
+</html>
