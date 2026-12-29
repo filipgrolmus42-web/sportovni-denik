@@ -133,10 +133,24 @@ const planItems = () => (plan || DEFAULT_PLAN);
 function persist() {
   try { localStorage.setItem(LKEY, JSON.stringify({ weeks, exercises, workouts, plan })); note(''); } catch (e) { note('Data se nepodařilo uložit.'); }
 }
-const fromPlan = () => planItems().map(p => ({ id: 'p-' + p.id, tpl: p.id, day: p.day, type: p.type, name: p.name || '', wo: p.wo || '', done: false }));
+// Aktivity z plánu nemají pevný den (day: null). Do dne se zařadí, až je odcvičíš nebo jim den sám vybereš.
+const fromPlan = () => planItems().map(p => ({ id: 'p-' + p.id, tpl: p.id, day: null, type: p.type, name: p.name || '', wo: p.wo || '', done: false }));
+const hasData = s => s.done || s.km > 0 || !!s.pace || s.m > 0 || s.min > 0 || !!s.ex?.some(touched);
+const normalize = s => s.tpl && !s.pinned && !hasData(s) ? { ...s, day: null } : s;
+const defaultDay = mon => mon === mondayOf(today()) ? dayNum(today()) - dayNum(mon) : 0;
 function sessionsOf(mon) {
-  if (weeks[mon]) return weeks[mon].sessions || [];
+  if (weeks[mon]) return (weeks[mon].sessions || []).map(normalize);
   return mon >= mondayOf(today()) ? fromPlan() : [];
+}
+// co je v daných dnech a co z plánu ještě zbývá; ručně přidaná aktivita stejného sportu „spotřebuje“ jednu z plánu
+function weekView(mon) {
+  const list = sessionsOf(mon), placed = list.filter(s => s.day != null), pool = list.filter(s => s.day == null);
+  for (const x of placed.filter(s => !s.tpl)) {
+    let i = pool.findIndex(p => p.type === x.type && (p.wo || '') === (x.wo || ''));
+    if (i < 0) i = pool.findIndex(p => p.type === x.type);
+    if (i >= 0) pool.splice(i, 1);
+  }
+  return { placed, pool, all: [...placed, ...pool] };
 }
 function editWeek(mon, fn) {
   const list = fn(clone(sessionsOf(mon)));
@@ -146,7 +160,7 @@ function editWeek(mon, fn) {
 function editSession(mon, id, fn) {
   editWeek(mon, list => { const s = list.find(x => x.id === id); if (s) fn(s); return list; });
 }
-const dateOfS = (mon, s) => addDays(mon, s.day);
+const dateOfS = (mon, s) => addDays(mon, s.day ?? defaultDay(mon));
 const title = s => s.name || (s.type === 'gym' && workouts[s.wo] ? `Gym · ${workouts[s.wo].name}` : TYPES[s.type] || 'Aktivita');
 const woList = () => Object.entries(workouts).sort((a, b) => a[1].name.localeCompare(b[1].name, 'cs'));
 const woEx = id => (workouts[id]?.ex || []).filter(x => exercises[x]).map(x => ({ id: x, name: exercises[x].name }));
@@ -197,19 +211,21 @@ function render() {
   if (keep && $(keep[0])) { $(keep[0]).value = keep[1]; $(keep[0]).focus(); }
 }
 function vWeek() {
-  const list = sessionsOf(shown), cur = mondayOf(today());
+  const { placed, pool, all } = weekView(shown), cur = mondayOf(today());
   $('wkName').textContent = `${fmt(shown)} – ${fmt(addDays(shown, 6))}`;
   $('goals').innerHTML = Object.keys(TYPES).map(t => {
-    const all = list.filter(s => s.type === t), d = all.filter(s => s.done).length;
-    return all.length ? `<span class="${d === all.length ? 'full' : ''}">${TYPES[t]} ${d}/${all.length}</span>` : '';
+    const list = all.filter(s => s.type === t), d = list.filter(s => s.done).length;
+    return list.length ? `<span class="${d === list.length ? 'full' : ''}">${TYPES[t]} ${d}/${list.length}</span>` : '';
   }).join('');
+  const row = s => `<div class="row">${doneBtn(s, `data-done="${esc(s.id)}"`)}
+    <span class="dot ${esc(s.type)}"></span><button class="main" data-open="${esc(s.id)}"><span class="name">${esc(title(s))}</span><span class="sub">${esc(summary(s))}</span></button></div>`;
   let h = '';
-  if (!list.length && shown < cur) h = `<div class="card pad" style="margin-top:14px"><p>Z tohoto týdne nic zapsaného není.</p><button class="btn ghost" data-fill>Doplnit podle plánu</button></div>`;
+  if (!all.length && shown < cur) h = `<div class="card pad" style="margin-top:14px"><p>Z tohoto týdne nic zapsaného není.</p><button class="btn ghost" data-fill>Doplnit podle plánu</button></div>`;
+  else if (all.length) h = `<h2>${shown < cur ? 'Nestihlo se' : 'Zbývá tento týden'}</h2><div class="card">${pool.length ? pool.map(row).join('') : '<p class="empty">Všechno splněno 🎉</p>'}</div>`;
   return h + DAYS.map((name, i) => {
-    const date = addDays(shown, i), now = date === today(), rows = list.filter(s => s.day === i);
+    const date = addDays(shown, i), now = date === today(), rows = placed.filter(s => s.day === i);
     return `<div class="day"><h2 class="${now ? 'today' : ''}">${name} ${fmt(date)}${now ? ' · dnes' : ''}</h2><button data-new="${i}" aria-label="Přidat aktivitu: ${name}">+ přidat</button></div>
-      <div class="card ${now ? 'today' : ''}">${rows.length ? rows.map(s => `<div class="row">${doneBtn(s, `data-done="${esc(s.id)}"`)}
-        <span class="dot ${esc(s.type)}"></span><button class="main" data-open="${esc(s.id)}"><span class="name">${esc(title(s))}</span><span class="sub">${esc(summary(s))}</span></button></div>`).join('') : '<p class="empty">Volno</p>'}</div>`;
+      ${rows.length ? `<div class="card ${now ? 'today' : ''}">${rows.map(row).join('')}</div>` : ''}`;
   }).join('');
 }
 function vEx() {
@@ -225,7 +241,7 @@ function vEx() {
 function vProg() {
   const cur = mondayOf(today());
   const wk = Array.from({ length: 8 }, (_, i) => addDays(cur, -7 * i)).filter(m => weeks[m] || m === cur).map(m => {
-    const l = sessionsOf(m), km = l.filter(s => s.type === 'run').reduce((n, s) => n + (s.km || 0), 0);
+    const l = weekView(m).all, km = l.filter(s => s.type === 'run').reduce((n, s) => n + (s.km || 0), 0);
     return `<tr><td>${fmt(m)}</td><td>${l.filter(s => s.done).length} z ${l.length}</td><td>${String(Math.round(km * 10) / 10).replace('.', ',')} km</td></tr>`;
   }).join('');
   const all = allSessions().reverse();
@@ -239,12 +255,11 @@ function vProg() {
     <p class="sub" style="margin:16px 4px">Vývoj jednotlivých cviků najdeš po klepnutí na cvik v záložce Cviky.</p>`;
 }
 function vPlan() {
-  const list = [...planItems()].sort((a, b) => a.day - b.day);
-  return `<h2>Běžný týden</h2><div class="card">${list.length ? list.map(p => `<div class="row"><span class="dot ${esc(p.type)}"></span><span class="main"><span class="name">${esc(title(p))}</span><span class="sub">${DAYS[p.day]}</span>${p.type === 'gym' && woList().length ? `<select data-planwo="${esc(p.id)}" aria-label="Trénink: ${DAYS[p.day]}">${woOptions(p.wo, 'Vyber trénink…')}</select>` : ''}</span><button class="x" data-unplan="${esc(p.id)}" aria-label="Odebrat z plánu: ${esc(title(p))}, ${DAYS[p.day]}">×</button></div>`).join('') : '<p class="empty">Plán je prázdný.</p>'}</div>
-    <h2>Přidat do plánu</h2><form class="inline" id="planForm"><select id="pDay" aria-label="Den">${DAYS.map((d, i) => `<option value="${i}">${d}</option>`).join('')}</select>
-      <select id="pType" aria-label="Sport">${Object.entries(TYPES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select>
+  const order = Object.keys(TYPES), list = [...planItems()].sort((a, b) => order.indexOf(a.type) - order.indexOf(b.type));
+  return `<h2>Týdenní cíl</h2><div class="card">${list.length ? list.map(p => `<div class="row"><span class="dot ${esc(p.type)}"></span><span class="main"><span class="name">${esc(p.name || TYPES[p.type])}</span>${p.type === 'gym' && woList().length ? `<select data-planwo="${esc(p.id)}" aria-label="Trénink">${woOptions(p.wo, 'Vyber trénink…')}</select>` : ''}</span><button class="x" data-unplan="${esc(p.id)}" aria-label="Odebrat z plánu: ${esc(p.name || TYPES[p.type])}">×</button></div>`).join('') : '<p class="empty">Plán je prázdný.</p>'}</div>
+    <h2>Přidat do plánu</h2><form class="inline" id="planForm"><select id="pType" aria-label="Sport">${Object.entries(TYPES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select>
       <input id="pName" placeholder="Vlastní název (nepovinné)" maxlength="40" aria-label="Vlastní název"><button class="btn">Přidat</button></form>
-    <div class="card pad" style="margin-top:20px"><p>Plán se použije na nové týdny. Jeden konkrétní týden upravíš rovnou v záložce Týden. Když už jsi v tomto týdnu něco měnil a chceš ho přepsat podle plánu, použij tlačítko níže. Hotové aktivity zůstanou.</p>
+    <div class="card pad" style="margin-top:20px"><p>Plán říká, kolikrát týdně chceš co stihnout, dny si vybíráš až podle skutečnosti. Když už jsi v tomto týdnu něco měnil a chceš plán použít znovu, klepni níže. Zapsané a ručně přidané aktivity zůstanou.</p>
       <button class="btn ghost" id="applyBtn">Použít plán na tento týden</button></div>
     <h2>Záloha</h2><div class="card pad"><p>Data jsou uložená jen v tomto zařízení. Občas si zkopíruj zálohu, třeba do Poznámek.</p>
       <div class="inline"><button class="btn" id="copyBtn">Kopírovat zálohu</button><button class="btn ghost" id="impBtn">Vložit zálohu</button></div></div>`;
@@ -276,7 +291,8 @@ function sessionDlg(mon, id) {
   // dokud v tréninku není nic zapsané, řídí se aktuálním složením vybraného workoutu
   if (s.type === 'gym' && (!s.ex || (workouts[s.wo] && !s.ex.some(touched)))) s.ex = carryOver(mon, s);
   let timer = null, dirty = false;
-  const save = () => { clearTimeout(timer); if (!dirty) return; dirty = false; editSession(mon, id, t => Object.assign(t, clone(s))); };
+  const save = () => { clearTimeout(timer); if (!dirty) return; dirty = false;
+    if (s.day == null && hasData(s)) s.day = defaultDay(mon); editSession(mon, id, t => Object.assign(t, clone(s))); };
   const touch = () => { dirty = true; clearTimeout(timer); timer = setTimeout(save, 700); };
   flush = save;
   const lastOfType = allSessions().filter(x => x.s.type === s.type && x.date <= date && !(x.mon === mon && x.s.id === id) && (x.s.km || x.s.m || x.s.min)).pop();
@@ -299,8 +315,8 @@ function sessionDlg(mon, id) {
         <div class="inline" style="margin-top:8px"><input id="newEx" placeholder="Nový cvik" maxlength="60" aria-label="Nový cvik"><button class="btn ghost" id="newExBtn">Přidat</button></div>`;
     })();
     const last = s.type !== 'gym' && lastOfType ? `<p class="sub" style="margin:8px 0 0">Minule (${fmt(lastOfType.date)}): ${esc(summary(lastOfType.s))}</p>` : '';
-    openDlg(`<h3>${esc(title(s))}</h3><span class="sub">${DAYS[s.day]} ${fmt(date)}</span>${body}${last}
-      <label>Přesunout na den<select id="move">${DAYS.map((d, i) => `<option value="${i}" ${i === s.day ? 'selected' : ''}>${d}</option>`).join('')}</select></label>
+    openDlg(`<h3>${esc(title(s))}</h3><span class="sub">${s.day == null ? 'Zatím bez dne. Zapíše se k dnešku, až něco vyplníš.' : `${DAYS[s.day]} ${fmt(date)}`}</span>${body}${last}
+      <label>Den<select id="move"><option value="">Bez dne</option>${DAYS.map((d, i) => `<option value="${i}" ${i === s.day ? 'selected' : ''}>${d}</option>`).join('')}</select></label>
       <div class="btns"><button class="btn danger" id="del">Odebrat</button><button class="btn ghost" id="fin">${s.done ? 'Zrušit „hotovo“' : 'Označit jako hotové'}</button><button class="btn" id="close">Zavřít</button></div>`);
     dlg.oninput = e => {
       const t = e.target, row = t.closest('.ex');
@@ -321,7 +337,12 @@ function sessionDlg(mon, id) {
         if (!s.ex.length) s.ex = carryOver(mon, s);
         dirty = true; save(); draw();
       }
-      if (e.target.id === 'move') { s.day = Number(e.target.value); dirty = true; save(); }
+      if (e.target.id === 'move') {
+        const v = e.target.value;
+        s.day = v === '' ? null : Number(v); s.pinned = v !== '';
+        // „bez dne“ u zapsané aktivity nedává smysl, ta zůstane v dnešku
+        dirty = true; save(); e.target.value = s.day ?? '';
+      }
     };
     const addNew = () => {
       const name = dlg.querySelector('#newEx').value.trim(); if (!name) return;
@@ -453,7 +474,7 @@ function savePlan(items) { plan = items; persist(); render(); }
 $('view').addEventListener('click', e => {
   const t = e.target.closest('button'); if (!t) return;
   const d = t.dataset;
-  if (d.done) { editSession(shown, d.done, s => s.done = !s.done); render(); }
+  if (d.done) { editSession(shown, d.done, s => { s.done = !s.done; if (s.done && s.day == null) s.day = defaultDay(shown); }); render(); }
   else if (d.open) sessionDlg(shown, d.open);
   else if (d.new !== undefined) newDlg(Number(d.new));
   else if (d.fill !== undefined) { editWeek(shown, () => fromPlan()); render(); }
@@ -465,7 +486,7 @@ $('view').addEventListener('click', e => {
   else if (t.id === 'applyBtn') {
     const cur = mondayOf(today());
     editWeek(cur, l => {
-      const keep = l.filter(s => s.done || s.km || s.m || s.min || s.ex?.some(logged));
+      const keep = l.filter(s => !s.tpl || s.pinned || hasData(s));
       return [...keep, ...fromPlan().filter(p => !keep.some(k => k.id === p.id))];
     });
     shown = cur; view = 'week'; render();
@@ -479,7 +500,7 @@ $('view').addEventListener('submit', e => {
   }
   if (e.target.id === 'exForm') { const n = $('exNew').value.trim(); if (n) { const id = findOrAdd(n); if ($('exType').value) setTime(id, true); $('exNew').value = ''; $('exType').value = ''; render(); } }
   if (e.target.id === 'planForm') {
-    const item = { id: uid(), day: Number($('pDay').value), type: $('pType').value, name: $('pName').value.trim() };
+    const item = { id: uid(), type: $('pType').value, name: $('pName').value.trim() };
     $('pName').value = ''; savePlan([...planItems(), item]);
   }
 });
