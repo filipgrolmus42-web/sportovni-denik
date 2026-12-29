@@ -50,6 +50,7 @@ h2.today{color:var(--acc)}
 .day button{border:0;background:none;color:var(--acc);font-weight:700;min-height:36px;padding:0 4px}
 .row{display:flex;align-items:center;gap:12px;padding:12px 14px;border-top:1px solid var(--line)}
 .row:first-child{border-top:0}
+.main select{margin-top:6px}
 .main{flex:1;cursor:pointer;background:none;border:0;padding:0;text-align:left;color:inherit;display:block}
 .name{font-weight:700;display:block;overflow-wrap:anywhere}
 .sub{font-size:14px;color:var(--muted);display:block}
@@ -124,14 +125,14 @@ const addDays = (s, k) => dateOf(dayNum(s) + k);
 const fmt = s => { const [y, m, d] = s.split('-').map(Number); return `${d}. ${m}.` + (y !== new Date().getFullYear() ? ` ${y}` : ''); };
 
 // ---- data ----
-let weeks = {}, exercises = {}, plan = null, ready = false, view = 'week', shown = mondayOf(today());
+let weeks = {}, exercises = {}, workouts = {}, plan = null, ready = false, view = 'week', shown = mondayOf(today());
 const note = t => { $('note').textContent = t || ''; $('note').hidden = !t; };
 const planItems = () => (plan || DEFAULT_PLAN);
 
 function persist() {
-  try { localStorage.setItem(LKEY, JSON.stringify({ weeks, exercises, plan })); note(''); } catch (e) { note('Data se nepodařilo uložit.'); }
+  try { localStorage.setItem(LKEY, JSON.stringify({ weeks, exercises, workouts, plan })); note(''); } catch (e) { note('Data se nepodařilo uložit.'); }
 }
-const fromPlan = () => planItems().map(p => ({ id: 'p-' + p.id, tpl: p.id, day: p.day, type: p.type, name: p.name || '', done: false }));
+const fromPlan = () => planItems().map(p => ({ id: 'p-' + p.id, tpl: p.id, day: p.day, type: p.type, name: p.name || '', wo: p.wo || '', done: false }));
 function sessionsOf(mon) {
   if (weeks[mon]) return weeks[mon].sessions || [];
   return mon >= mondayOf(today()) ? fromPlan() : [];
@@ -145,7 +146,11 @@ function editSession(mon, id, fn) {
   editWeek(mon, list => { const s = list.find(x => x.id === id); if (s) fn(s); return list; });
 }
 const dateOfS = (mon, s) => addDays(mon, s.day);
-const title = s => s.name || TYPES[s.type] || 'Aktivita';
+const title = s => s.name || (s.type === 'gym' && workouts[s.wo] ? `Gym · ${workouts[s.wo].name}` : TYPES[s.type] || 'Aktivita');
+const woList = () => Object.entries(workouts).sort((a, b) => a[1].name.localeCompare(b[1].name, 'cs'));
+const woEx = id => (workouts[id]?.ex || []).filter(x => exercises[x]).map(x => ({ id: x, name: exercises[x].name }));
+const woOptions = (sel, none = 'Bez tréninku') => `<option value="">${none}</option>` + woList().map(([k, w]) => `<option value="${esc(k)}" ${k === sel ? 'selected' : ''}>${esc(w.name)}</option>`).join('');
+const touched = e => e.done || e.sets > 0 || e.reps > 0 || e.kg > 0;
 const exName = e => exercises[e.id]?.name || e.name || '?';
 
 // všechny uložené aktivity seřazené podle data
@@ -201,7 +206,9 @@ function vWeek() {
 }
 function vEx() {
   const list = Object.entries(exercises).sort((a, b) => a[1].name.localeCompare(b[1].name, 'cs'));
-  return `<h2>Nový cvik</h2><form class="inline" id="exForm"><input id="exNew" placeholder="např. Bench press" maxlength="60" aria-label="Název cviku"><button class="btn">Přidat</button></form>
+  return `<h2>Tréninky</h2><div class="card">${woList().length ? woList().map(([id, w]) => `<div class="row"><button class="main" data-wo="${esc(id)}"><span class="name">${esc(w.name)}</span><span class="sub">${esc(woEx(id).map(x => x.name).join(', ') || 'klepni a přidej cviky')}</span></button><span class="sub">upravit ›</span></div>`).join('') : '<p class="empty">Založ si třeba Workout A a Workout B.</p>'}</div>
+    <form class="inline" id="woForm" style="margin-top:8px"><input id="woNew" placeholder="např. Workout A" maxlength="40" aria-label="Název tréninku"><button class="btn">Vytvořit trénink</button></form>
+    <h2>Nový cvik</h2><form class="inline" id="exForm"><input id="exNew" placeholder="např. Bench press" maxlength="60" aria-label="Název cviku"><button class="btn">Přidat</button></form>
     <h2>Moje cviky</h2><div class="card">${list.length ? list.map(([id, e]) => {
       const last = exHistory(id).pop();
       return `<div class="row"><button class="main" data-ex="${esc(id)}"><span class="name">${esc(e.name)}</span><span class="sub">${last ? `naposledy ${esc(exText(last))} (${fmt(last.date)})` : 'zatím bez výkonu'}</span></button></div>`;
@@ -225,7 +232,7 @@ function vProg() {
 }
 function vPlan() {
   const list = [...planItems()].sort((a, b) => a.day - b.day);
-  return `<h2>Běžný týden</h2><div class="card">${list.length ? list.map(p => `<div class="row"><span class="dot ${esc(p.type)}"></span><span class="main"><span class="name">${esc(title(p))}</span><span class="sub">${DAYS[p.day]}</span></span><button class="x" data-unplan="${esc(p.id)}" aria-label="Odebrat z plánu: ${esc(title(p))}, ${DAYS[p.day]}">×</button></div>`).join('') : '<p class="empty">Plán je prázdný.</p>'}</div>
+  return `<h2>Běžný týden</h2><div class="card">${list.length ? list.map(p => `<div class="row"><span class="dot ${esc(p.type)}"></span><span class="main"><span class="name">${esc(title(p))}</span><span class="sub">${DAYS[p.day]}</span>${p.type === 'gym' && woList().length ? `<select data-planwo="${esc(p.id)}" aria-label="Trénink: ${DAYS[p.day]}">${woOptions(p.wo, 'Vyber trénink…')}</select>` : ''}</span><button class="x" data-unplan="${esc(p.id)}" aria-label="Odebrat z plánu: ${esc(title(p))}, ${DAYS[p.day]}">×</button></div>`).join('') : '<p class="empty">Plán je prázdný.</p>'}</div>
     <h2>Přidat do plánu</h2><form class="inline" id="planForm"><select id="pDay" aria-label="Den">${DAYS.map((d, i) => `<option value="${i}">${d}</option>`).join('')}</select>
       <select id="pType" aria-label="Sport">${Object.entries(TYPES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select>
       <input id="pName" placeholder="Vlastní název (nepovinné)" maxlength="40" aria-label="Vlastní název"><button class="btn">Přidat</button></form>
@@ -246,6 +253,7 @@ dlg.addEventListener('close', () => { flush?.(); flush = null; render(); });
 
 // cviky pro nový gym: stejné jako minule u stejného tréninku z plánu, jinak stejný den, jinak poslední gym
 function carryOver(mon, s) {
+  if (workouts[s.wo]) return woEx(s.wo);
   const date = dateOfS(mon, s);
   const past = allSessions().filter(x => x.s.type === 'gym' && x.s.ex?.length && x.date <= date && !(x.mon === mon && x.s.id === s.id));
   const src = past.filter(x => s.tpl && x.s.tpl === s.tpl).pop() || past.filter(x => x.s.day === s.day).pop() || (s.tpl ? null : past.pop());
@@ -257,7 +265,8 @@ const field = (id, label, val, ph = '', mode = 'decimal') => `<label>${label}<in
 function sessionDlg(mon, id) {
   const src = sessionsOf(mon).find(x => x.id === id); if (!src) return;
   const s = clone(src), date = dateOfS(mon, s);
-  if (s.type === 'gym' && !s.ex) s.ex = carryOver(mon, s);
+  // dokud v tréninku není nic zapsané, řídí se aktuálním složením vybraného workoutu
+  if (s.type === 'gym' && (!s.ex || (workouts[s.wo] && !s.ex.some(touched)))) s.ex = carryOver(mon, s);
   let timer = null, dirty = false;
   const save = () => { clearTimeout(timer); if (!dirty) return; dirty = false; editSession(mon, id, t => Object.assign(t, clone(s))); };
   const touch = () => { dirty = true; clearTimeout(timer); timer = setTimeout(save, 700); };
@@ -269,7 +278,7 @@ function sessionDlg(mon, id) {
     if (s.type === 'run') body = `<div class="cols">${field('km', 'Kilometry', s.km)}${field('pace', 'Tempo (min/km)', s.pace, '5:30', 'text')}</div>`;
     else if (s.type === 'swim') body = `<div class="cols">${field('m', 'Metry', s.m)}${field('min', 'Minuty', s.min)}</div>`;
     else if (s.type === 'other') body = field('min', 'Minuty', s.min);
-    else body = s.ex.map((e, i) => {
+    else body = (woList().length ? `<label>Trénink<select id="wo">${woOptions(s.wo)}</select></label>` : '<p class="sub" style="margin:10px 0 0">Tip: v záložce Cviky si můžeš založit tréninky, třeba Workout A a B.</p>') + s.ex.map((e, i) => {
       const p = prevOf(e.id, date, mon + id);
       return `<div class="ex" data-i="${i}"><div class="exh"><button class="check" data-exdone aria-pressed="${!!e.done}" aria-label="Cvik hotový: ${esc(exName(e))}">✓</button>
         <span class="t"><span class="name">${esc(exName(e))}</span><span class="sub">${p ? `minule ${esc(exText(p))} (${fmt(p.date)})` : 'první zápis'}</span></span>
@@ -278,7 +287,7 @@ function sessionDlg(mon, id) {
         <span class="up">${esc(progress(e, p))}</span></div>`;
     }).join('') + (() => {
       const free = Object.entries(exercises).filter(([k]) => !s.ex.some(e => e.id === k)).sort((a, b) => a[1].name.localeCompare(b[1].name, 'cs'));
-      return `<label>Přidat cvik${free.length ? `<select id="pick"><option value="">Vyber ze svých cviků…</option>${free.map(([k, e]) => `<option value="${esc(k)}">${esc(e.name)}</option>`).join('')}</select>` : ''}</label>
+      return `${workouts[s.wo] ? `<p class="sub" style="margin:10px 0 0">Přidaný cvik se uloží i do ${esc(workouts[s.wo].name)}.</p>` : ''}<label>Přidat cvik${free.length ? `<select id="pick"><option value="">Vyber ze svých cviků…</option>${free.map(([k, e]) => `<option value="${esc(k)}">${esc(e.name)}</option>`).join('')}</select>` : ''}</label>
         <div class="inline" style="margin-top:8px"><input id="newEx" placeholder="Nový cvik" maxlength="60" aria-label="Nový cvik"><button class="btn ghost" id="newExBtn">Přidat</button></div>`;
     })();
     const last = s.type !== 'gym' && lastOfType ? `<p class="sub" style="margin:8px 0 0">Minule (${fmt(lastOfType.date)}): ${esc(summary(lastOfType.s))}</p>` : '';
@@ -293,9 +302,17 @@ function sessionDlg(mon, id) {
         row.querySelector('.up').textContent = progress(x, prevOf(x.id, date, mon + id)); touch();
       }
     };
-    const addEx = exId => { s.ex.push({ id: exId, name: exercises[exId].name }); dirty = true; save(); draw(); };
+    const addEx = exId => { s.ex.push({ id: exId, name: exercises[exId].name }); addToWorkout(s.wo, exId); dirty = true; save(); draw(); };
     dlg.onchange = e => {
       if (e.target.id === 'pick' && e.target.value) addEx(e.target.value);
+      if (e.target.id === 'wo') {
+        s.wo = e.target.value;
+        const had = s.ex.filter(touched);
+        const next = workouts[s.wo] ? woEx(s.wo).map(x => had.find(h => h.id === x.id) || x) : [];
+        s.ex = [...next, ...had.filter(h => !next.some(x => x.id === h.id))];
+        if (!s.ex.length) s.ex = carryOver(mon, s);
+        dirty = true; save(); draw();
+      }
       if (e.target.id === 'move') { s.day = Number(e.target.value); dirty = true; save(); }
     };
     const addNew = () => {
@@ -331,13 +348,50 @@ function findOrAdd(name) {
 function newDlg(day) {
   openDlg(`<h3>Přidat: ${DAYS[day]} ${fmt(addDays(shown, day))}</h3>
     <label>Sport<select id="nType">${Object.entries(TYPES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>
+    <label id="nWoL">Trénink<select id="nWo">${woOptions('')}</select></label>
     <label>Vlastní název (nepovinné)<input id="nName" maxlength="40" placeholder="např. Kolo, Nohy…"></label>
     <div class="btns"><button class="btn ghost" id="close">Zrušit</button><button class="btn" id="ok">Přidat</button></div>`);
+  const showWo = () => dlg.querySelector('#nWoL').hidden = dlg.querySelector('#nType').value !== 'gym' || !woList().length;
+  showWo(); dlg.onchange = showWo;
   dlg.onclick = e => {
     if (e.target.id === 'close') dlg.close();
     if (e.target.id === 'ok') {
-      editWeek(shown, l => [...l, { id: uid(), day, type: dlg.querySelector('#nType').value, name: dlg.querySelector('#nName').value.trim(), done: false }]);
+      editWeek(shown, l => [...l, { id: uid(), day, type: dlg.querySelector('#nType').value, name: dlg.querySelector('#nName').value.trim(), wo: dlg.querySelector('#nType').value === 'gym' ? dlg.querySelector('#nWo').value : '', done: false }]);
       dlg.close();
+    }
+  };
+}
+function addToWorkout(woId, exId) {
+  const w = workouts[woId]; if (!w || w.ex.includes(exId)) return;
+  w.ex.push(exId); persist();
+}
+function woDlg(id) {
+  const w = workouts[id]; if (!w) return;
+  const list = w.ex.filter(x => exercises[x]);
+  const free = Object.entries(exercises).filter(([k]) => !list.includes(k)).sort((a, b) => a[1].name.localeCompare(b[1].name, 'cs'));
+  openDlg(`<h3>Upravit trénink</h3><label>Název<input id="wn" value="${esc(w.name)}" maxlength="40"></label>
+    <div class="card" style="margin-top:12px">${list.length ? list.map((x, i) => `<div class="row"><span class="main"><span class="name">${esc(exercises[x].name)}</span></span>
+      <button class="x" data-up="${i}" ${i ? '' : 'disabled'} aria-label="Posunout výš: ${esc(exercises[x].name)}">↑</button><button class="x" data-rm="${i}" aria-label="Odebrat z tréninku: ${esc(exercises[x].name)}">×</button></div>`).join('') : '<p class="empty">Zatím bez cviků.</p>'}</div>
+    ${free.length ? `<label>Přidat ze svých cviků<select id="wpick"><option value="">Vyber cvik…</option>${free.map(([k, e]) => `<option value="${esc(k)}">${esc(e.name)}</option>`).join('')}</select></label>` : ''}
+    <div class="inline" style="margin-top:8px"><input id="wnew" placeholder="Nový cvik" maxlength="60" aria-label="Nový cvik"><button class="btn ghost" id="wadd">Přidat</button></div>
+    <div class="btns"><button class="btn danger" id="del">Smazat trénink</button><button class="btn" id="close">Hotovo</button></div>`);
+  const commit = next => { w.ex = next; persist(); woDlg(id); };
+  const addNew = () => {
+    const name = dlg.querySelector('#wnew').value.trim(); if (!name) return;
+    const x = findOrAdd(name); commit(list.includes(x) ? list : [...list, x]); dlg.querySelector('#wnew').focus();
+  };
+  dlg.oninput = e => { if (e.target.id === 'wn' && e.target.value.trim()) { w.name = e.target.value.trim(); persist(); } };
+  dlg.onchange = e => { if (e.target.id === 'wpick' && e.target.value) commit([...list, e.target.value]); };
+  dlg.querySelector('#wnew').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); addNew(); } };
+  dlg.onclick = e => {
+    const t = e.target.closest('button'); if (!t) return;
+    if (t.id === 'close') dlg.close();
+    else if (t.id === 'wadd') addNew();
+    else if (t.dataset.up) { const i = Number(t.dataset.up), n = [...list]; [n[i - 1], n[i]] = [n[i], n[i - 1]]; commit(n); }
+    else if (t.dataset.rm) commit(list.filter((_, i) => i !== Number(t.dataset.rm)));
+    else if (t.id === 'del') {
+      if (!t.dataset.sure) { t.dataset.sure = 1; t.textContent = 'Opravdu smazat?'; return; }
+      delete workouts[id]; persist(); dlg.close();
     }
   };
 }
@@ -360,7 +414,7 @@ function exDlg(id) {
 
 // ---- záloha ----
 async function copyBackup(btn) {
-  const txt = JSON.stringify({ weeks, exercises, plan });
+  const txt = JSON.stringify({ weeks, exercises, workouts, plan });
   try { await navigator.clipboard.writeText(txt); btn.textContent = 'Zkopírováno ✓'; }
   catch (e) {
     openDlg(`<h3>Záloha</h3><label>Označ a zkopíruj text<textarea id="bk" rows="8" readonly>${esc(txt)}</textarea></label><div class="btns"><button class="btn" id="close">Hotovo</button></div>`);
@@ -375,7 +429,7 @@ function importDlg() {
     if (e.target.id !== 'ok') return;
     let d; try { d = JSON.parse(dlg.querySelector('#bk').value); } catch (x) { }
     if (!d || typeof d.weeks !== 'object' || typeof d.exercises !== 'object') { dlg.querySelector('#bkMsg').textContent = 'Tohle nevypadá jako záloha.'; return; }
-    weeks = d.weeks || {}; exercises = d.exercises || {}; plan = Array.isArray(d.plan) ? d.plan : null; persist(); dlg.close();
+    weeks = d.weeks || {}; exercises = d.exercises || {}; workouts = d.workouts || {}; plan = Array.isArray(d.plan) ? d.plan : null; persist(); dlg.close();
   };
 }
 
@@ -393,6 +447,7 @@ $('view').addEventListener('click', e => {
   else if (d.new !== undefined) newDlg(Number(d.new));
   else if (d.fill !== undefined) { editWeek(shown, () => fromPlan()); render(); }
   else if (d.ex) exDlg(d.ex);
+  else if (d.wo) woDlg(d.wo);
   else if (d.unplan) savePlan(planItems().filter(p => p.id !== d.unplan));
   else if (t.id === 'copyBtn') copyBackup(t);
   else if (t.id === 'impBtn') importDlg();
@@ -407,17 +462,25 @@ $('view').addEventListener('click', e => {
 });
 $('view').addEventListener('submit', e => {
   e.preventDefault();
+  if (e.target.id === 'woForm') {
+    const name = $('woNew').value.trim(); if (!name) return;
+    const id = uid(); workouts[id] = { name, ex: [] }; $('woNew').value = ''; persist(); render(); woDlg(id);
+  }
   if (e.target.id === 'exForm') { const n = $('exNew').value.trim(); if (n) { findOrAdd(n); $('exNew').value = ''; render(); } }
   if (e.target.id === 'planForm') {
     const item = { id: uid(), day: Number($('pDay').value), type: $('pType').value, name: $('pName').value.trim() };
     $('pName').value = ''; savePlan([...planItems(), item]);
   }
 });
+$('view').addEventListener('change', e => {
+  const id = e.target.dataset.planwo;
+  if (id) savePlan(planItems().map(p => p.id === id ? { ...p, wo: e.target.value } : p));
+});
 addEventListener('pagehide', () => flush?.());
 document.addEventListener('visibilitychange', () => { if (document.hidden) flush?.(); });
 
 // ---- start ----
-try { const d = JSON.parse(localStorage.getItem(LKEY)); if (d) { weeks = d.weeks || {}; exercises = d.exercises || {}; plan = d.plan || null; } }
+try { const d = JSON.parse(localStorage.getItem(LKEY)); if (d) { weeks = d.weeks || {}; exercises = d.exercises || {}; workouts = d.workouts || {}; plan = d.plan || null; } }
 catch (e) { note('Uložená data se nepodařilo načíst.'); }
 navigator.storage?.persist?.();
 ready = true; render();
