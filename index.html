@@ -75,6 +75,7 @@ label input,label select{margin-top:3px}
 .ex{border:1px solid var(--line);border-radius:14px;padding:10px;margin-top:10px}
 .exh{display:flex;align-items:center;gap:10px}
 .exh .t{flex:1}
+.link{border:0;background:none;color:var(--acc);padding:6px 0 0;font-size:13px;font-weight:700;display:block;text-align:left}
 .x{border:0;background:none;color:var(--muted);font-size:22px;width:40px;height:40px;flex:none}
 .up{color:var(--ok);font-weight:700;font-size:14px;display:block;margin-top:6px}
 .btns{display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap;margin-top:18px}
@@ -150,7 +151,7 @@ const title = s => s.name || (s.type === 'gym' && workouts[s.wo] ? `Gym · ${wor
 const woList = () => Object.entries(workouts).sort((a, b) => a[1].name.localeCompare(b[1].name, 'cs'));
 const woEx = id => (workouts[id]?.ex || []).filter(x => exercises[x]).map(x => ({ id: x, name: exercises[x].name }));
 const woOptions = (sel, none = 'Bez tréninku') => `<option value="">${none}</option>` + woList().map(([k, w]) => `<option value="${esc(k)}" ${k === sel ? 'selected' : ''}>${esc(w.name)}</option>`).join('');
-const touched = e => e.done || e.sets > 0 || e.reps > 0 || e.kg > 0;
+const touched = e => e.done || e.sets > 0 || e.reps > 0 || e.sec > 0 || e.kg > 0;
 const exName = e => exercises[e.id]?.name || e.name || '?';
 
 // všechny uložené aktivity seřazené podle data
@@ -158,17 +159,24 @@ function allSessions() {
   return Object.keys(weeks).flatMap(mon => (weeks[mon].sessions || []).map(s => ({ mon, s, date: dateOfS(mon, s) })))
     .sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
 }
-const logged = e => e && e.sets > 0 && e.reps > 0;
+const logged = e => e && e.sets > 0 && (e.reps > 0 || e.sec > 0);
+const isTime = id => !!exercises[id]?.time;
+const fmtSec = x => x < 60 ? `${x} s` : `${Math.floor(x / 60)}:${String(Math.round(x % 60)).padStart(2, '0')} min`;
+const secs = v => { const m = String(v).trim().match(/^(\d+):(\d{1,2})$/); return m ? (m[1] * 60 + Number(m[2])) || null : num(v); };
+const perf = e => e.sec > 0 ? fmtSec(e.sec) : e.reps;
+function setTime(id, time) { exercises[id] = { ...exercises[id], time }; persist(); }
 function exHistory(exId) {
   return allSessions().flatMap(x => (x.s.ex || []).filter(e => e.id === exId && logged(e)).map(e => ({ ...e, date: x.date, sid: x.mon + x.s.id })));
 }
-const prevOf = (exId, date, sid) => exHistory(exId).filter(h => h.date <= date && h.sid !== sid).pop();
-const exText = e => `${e.sets}×${e.reps}` + (e.kg > 0 ? ` · ${String(e.kg).replace('.', ',')} kg` : '');
+const prevOf = (exId, date, sid) => exHistory(exId).filter(h => h.date <= date && h.sid !== sid && (isTime(exId) ? h.sec > 0 : h.reps > 0)).pop();
+const exText = e => `${e.sets}×${perf(e)}` + (e.kg > 0 ? ` · ${String(e.kg).replace('.', ',')} kg` : '');
 function progress(cur, prev) {
   if (!logged(cur) || !prev) return '';
-  const dk = Math.round(((cur.kg || 0) - (prev.kg || 0)) * 100) / 100, dr = cur.sets * cur.reps - prev.sets * prev.reps;
+  const time = isTime(cur.id), k = time ? 'sec' : 'reps';
+  if (!(cur[k] > 0)) return '';
+  const dk = Math.round(((cur.kg || 0) - (prev.kg || 0)) * 100) / 100, dr = cur.sets * cur[k] - prev.sets * prev[k];
   if (dk > 0) return `▲ o ${String(dk).replace('.', ',')} kg víc než minule`;
-  if (dk === 0 && dr > 0) return `▲ o ${dr} opakování víc než minule`;
+  if (dk === 0 && dr > 0) return time ? `▲ o ${fmtSec(dr)} déle než minule` : `▲ o ${dr} opakování víc než minule`;
   return '';
 }
 function summary(s) {
@@ -208,7 +216,7 @@ function vEx() {
   const list = Object.entries(exercises).sort((a, b) => a[1].name.localeCompare(b[1].name, 'cs'));
   return `<h2>Tréninky</h2><div class="card">${woList().length ? woList().map(([id, w]) => `<div class="row"><button class="main" data-wo="${esc(id)}"><span class="name">${esc(w.name)}</span><span class="sub">${esc(woEx(id).map(x => x.name).join(', ') || 'klepni a přidej cviky')}</span></button><span class="sub">upravit ›</span></div>`).join('') : '<p class="empty">Založ si třeba Workout A a Workout B.</p>'}</div>
     <form class="inline" id="woForm" style="margin-top:8px"><input id="woNew" placeholder="např. Workout A" maxlength="40" aria-label="Název tréninku"><button class="btn">Vytvořit trénink</button></form>
-    <h2>Nový cvik</h2><form class="inline" id="exForm"><input id="exNew" placeholder="např. Bench press" maxlength="60" aria-label="Název cviku"><button class="btn">Přidat</button></form>
+    <h2>Nový cvik</h2><form class="inline" id="exForm"><input id="exNew" placeholder="např. Bench press" maxlength="60" aria-label="Název cviku"><select id="exType" aria-label="Jak se cvik měří"><option value="">na opakování</option><option value="1">na čas</option></select><button class="btn">Přidat</button></form>
     <h2>Moje cviky</h2><div class="card">${list.length ? list.map(([id, e]) => {
       const last = exHistory(id).pop();
       return `<div class="row"><button class="main" data-ex="${esc(id)}"><span class="name">${esc(e.name)}</span><span class="sub">${last ? `naposledy ${esc(exText(last))} (${fmt(last.date)})` : 'zatím bez výkonu'}</span></button></div>`;
@@ -283,8 +291,8 @@ function sessionDlg(mon, id) {
       return `<div class="ex" data-i="${i}"><div class="exh"><button class="check" data-exdone aria-pressed="${!!e.done}" aria-label="Cvik hotový: ${esc(exName(e))}">✓</button>
         <span class="t"><span class="name">${esc(exName(e))}</span><span class="sub">${p ? `minule ${esc(exText(p))} (${fmt(p.date)})` : 'první zápis'}</span></span>
         <button class="x" data-exdel aria-label="Odebrat cvik z tohoto tréninku">×</button></div>
-        <div class="cols">${[['sets', 'Série'], ['reps', 'Opakování'], ['kg', 'Váha (kg)']].map(([k, l]) => `<label>${l}<input data-k="${k}" inputmode="decimal" autocomplete="off" value="${esc(String(e[k] ?? '').replace('.', ','))}" placeholder="${esc(p?.[k] ?? '')}"></label>`).join('')}</div>
-        <span class="up">${esc(progress(e, p))}</span></div>`;
+        <div class="cols">${[['sets', 'Série'], isTime(e.id) ? ['sec', 'Čas (s)'] : ['reps', 'Opakování'], ['kg', 'Váha (kg)']].map(([k, l]) => `<label>${l}<input data-k="${k}" inputmode="decimal" autocomplete="off" value="${esc(String(e[k] ?? '').replace('.', ','))}" placeholder="${esc(p?.[k] ?? '')}"></label>`).join('')}</div>
+        <span class="up">${esc(progress(e, p))}</span>${exercises[e.id] ? `<button class="link" data-extime>⏱ ${isTime(e.id) ? 'Měřit opakování místo času' : 'Měřit na čas (např. plank)'}</button>` : ''}</div>`;
     }).join('') + (() => {
       const free = Object.entries(exercises).filter(([k]) => !s.ex.some(e => e.id === k)).sort((a, b) => a[1].name.localeCompare(b[1].name, 'cs'));
       return `${workouts[s.wo] ? `<p class="sub" style="margin:10px 0 0">Přidaný cvik se uloží i do ${esc(workouts[s.wo].name)}.</p>` : ''}<label>Přidat cvik${free.length ? `<select id="pick"><option value="">Vyber ze svých cviků…</option>${free.map(([k, e]) => `<option value="${esc(k)}">${esc(e.name)}</option>`).join('')}</select>` : ''}</label>
@@ -298,7 +306,7 @@ function sessionDlg(mon, id) {
       const t = e.target, row = t.closest('.ex');
       if (t.dataset.f) { s[t.dataset.f] = t.dataset.f === 'pace' ? t.value.trim().replace(/[.,]/, ':') : num(t.value); touch(); }
       else if (t.dataset.k) {
-        const x = s.ex[row.dataset.i]; x[t.dataset.k] = num(t.value);
+        const x = s.ex[row.dataset.i]; x[t.dataset.k] = t.dataset.k === 'sec' ? secs(t.value) : num(t.value);
         row.querySelector('.up').textContent = progress(x, prevOf(x.id, date, mon + id)); touch();
       }
     };
@@ -329,10 +337,11 @@ function sessionDlg(mon, id) {
       else if (t.id === 'fin') { s.done = !s.done; dirty = true; dlg.close(); }
       else if (t.hasAttribute('data-exdone')) {
         const x = s.ex[row.dataset.i]; x.done = !x.done;
-        if (x.done) { const p = prevOf(x.id, date, mon + id); if (p) for (const k of ['sets', 'reps', 'kg']) if (x[k] == null) x[k] = p[k]; }
+        if (x.done) { const p = prevOf(x.id, date, mon + id); if (p) for (const k of ['sets', isTime(x.id) ? 'sec' : 'reps', 'kg']) if (x[k] == null) x[k] = p[k]; }
         if (x.done && s.ex.every(y => y.done)) s.done = true;
         dirty = true; save(); draw();
       }
+      else if (t.hasAttribute('data-extime')) { const x = s.ex[row.dataset.i]; setTime(x.id, !isTime(x.id)); delete x.reps; delete x.sec; dirty = true; save(); draw(); }
       else if (t.hasAttribute('data-exdel')) { s.ex.splice(Number(row.dataset.i), 1); dirty = true; save(); draw(); }
     };
     const inp = dlg.querySelector('#newEx');
@@ -370,7 +379,7 @@ function woDlg(id) {
   const list = w.ex.filter(x => exercises[x]);
   const free = Object.entries(exercises).filter(([k]) => !list.includes(k)).sort((a, b) => a[1].name.localeCompare(b[1].name, 'cs'));
   openDlg(`<h3>Upravit trénink</h3><label>Název<input id="wn" value="${esc(w.name)}" maxlength="40"></label>
-    <div class="card" style="margin-top:12px">${list.length ? list.map((x, i) => `<div class="row"><span class="main"><span class="name">${esc(exercises[x].name)}</span></span>
+    <div class="card" style="margin-top:12px">${list.length ? list.map((x, i) => `<div class="row"><span class="main"><span class="name">${esc(exercises[x].name)}</span><button class="link" data-time="${esc(x)}">⏱ ${isTime(x) ? 'na čas' : 'na opakování'} (změnit)</button></span>
       <button class="x" data-up="${i}" ${i ? '' : 'disabled'} aria-label="Posunout výš: ${esc(exercises[x].name)}">↑</button><button class="x" data-rm="${i}" aria-label="Odebrat z tréninku: ${esc(exercises[x].name)}">×</button></div>`).join('') : '<p class="empty">Zatím bez cviků.</p>'}</div>
     ${free.length ? `<label>Přidat ze svých cviků<select id="wpick"><option value="">Vyber cvik…</option>${free.map(([k, e]) => `<option value="${esc(k)}">${esc(e.name)}</option>`).join('')}</select></label>` : ''}
     <div class="inline" style="margin-top:8px"><input id="wnew" placeholder="Nový cvik" maxlength="60" aria-label="Nový cvik"><button class="btn ghost" id="wadd">Přidat</button></div>
@@ -387,6 +396,7 @@ function woDlg(id) {
     const t = e.target.closest('button'); if (!t) return;
     if (t.id === 'close') dlg.close();
     else if (t.id === 'wadd') addNew();
+    else if (t.dataset.time) { setTime(t.dataset.time, !isTime(t.dataset.time)); woDlg(id); }
     else if (t.dataset.up) { const i = Number(t.dataset.up), n = [...list]; [n[i - 1], n[i]] = [n[i], n[i - 1]]; commit(n); }
     else if (t.dataset.rm) commit(list.filter((_, i) => i !== Number(t.dataset.rm)));
     else if (t.id === 'del') {
@@ -400,11 +410,12 @@ function exDlg(id) {
   const h = exHistory(id).reverse();
   openDlg(`<h3>${esc(ex.name)}</h3>
     <label>Název<input id="rn" value="${esc(ex.name)}" maxlength="60"></label>
-    <div class="card" style="margin-top:12px">${h.length ? `<table><tr><th>Datum</th><th>Série × opak.</th><th>Váha</th><th>Celkem opak.</th></tr>${h.map(e => `<tr><td>${fmt(e.date)}</td><td>${e.sets}×${e.reps}</td><td>${e.kg > 0 ? esc(String(e.kg).replace('.', ',')) + ' kg' : '–'}</td><td>${e.sets * e.reps}</td></tr>`).join('')}</table>` : '<p class="empty">Zatím bez výkonu.</p>'}</div>
+    <label>Měří se<select id="rt"><option value="">na opakování</option><option value="1" ${ex.time ? 'selected' : ''}>na čas (např. plank)</option></select></label>
+    <div class="card" style="margin-top:12px">${h.length ? `<table><tr><th>Datum</th><th>Série × výkon</th><th>Váha</th><th>Celkem</th></tr>${h.map(e => `<tr><td>${fmt(e.date)}</td><td>${e.sets}×${perf(e)}</td><td>${e.kg > 0 ? esc(String(e.kg).replace('.', ',')) + ' kg' : '–'}</td><td>${e.sec > 0 ? fmtSec(e.sets * e.sec) : e.sets * e.reps}</td></tr>`).join('')}</table>` : '<p class="empty">Zatím bez výkonu.</p>'}</div>
     <div class="btns"><button class="btn danger" id="del">Smazat cvik</button><button class="btn" id="ok">Uložit</button></div>`);
   dlg.onclick = e => {
     const t = e.target;
-    if (t.id === 'ok') { const name = dlg.querySelector('#rn').value.trim(); if (name) { exercises[id] = { name }; persist(); } dlg.close(); }
+    if (t.id === 'ok') { const name = dlg.querySelector('#rn').value.trim(); if (name) { exercises[id] = { ...ex, name, time: !!dlg.querySelector('#rt').value }; persist(); } dlg.close(); }
     if (t.id === 'del') {
       if (!t.dataset.sure) { t.dataset.sure = 1; t.textContent = 'Opravdu smazat?'; return; }
       delete exercises[id]; persist(); dlg.close();
@@ -466,7 +477,7 @@ $('view').addEventListener('submit', e => {
     const name = $('woNew').value.trim(); if (!name) return;
     const id = uid(); workouts[id] = { name, ex: [] }; $('woNew').value = ''; persist(); render(); woDlg(id);
   }
-  if (e.target.id === 'exForm') { const n = $('exNew').value.trim(); if (n) { findOrAdd(n); $('exNew').value = ''; render(); } }
+  if (e.target.id === 'exForm') { const n = $('exNew').value.trim(); if (n) { const id = findOrAdd(n); if ($('exType').value) setTime(id, true); $('exNew').value = ''; $('exType').value = ''; render(); } }
   if (e.target.id === 'planForm') {
     const item = { id: uid(), day: Number($('pDay').value), type: $('pType').value, name: $('pName').value.trim() };
     $('pName').value = ''; savePlan([...planItems(), item]);
