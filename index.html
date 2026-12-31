@@ -195,10 +195,10 @@ function progress(cur, prev) {
 }
 const speed = s => s.km > 0 && s.min > 0 ? `${String(Math.round(s.km / s.min * 600) / 10).replace('.', ',')} km/h` : '';
 function summary(s) {
-  if (s.type === 'run') return [s.km > 0 && `${String(s.km).replace('.', ',')} km`, s.pace && `${s.pace} /km`].filter(Boolean).join(' · ') || 'km a tempo doplníš po běhu';
+  if (s.type === 'run') return [s.km > 0 && `${String(s.km).replace('.', ',')} km`, s.pace && `${s.pace} /km`, s.min > 0 && `${s.min} min`].filter(Boolean).join(' · ') || 'km a tempo doplníš po běhu';
   if (s.type === 'swim') return [s.m > 0 && `${s.m} m`, s.min > 0 && `${s.min} min`].filter(Boolean).join(' · ') || 'klepni a zapiš';
   if (s.type === 'bike') return [s.km > 0 && `${String(s.km).replace('.', ',')} km`, s.min > 0 && `${s.min} min`, speed(s)].filter(Boolean).join(' · ') || 'km a čas doplníš po vyjížďce';
-  if (s.type === 'gym') { const n = (s.ex || []).filter(logged).length; return n ? `zapsané cviky: ${n}` : 'klepni a zapiš cviky'; }
+  if (s.type === 'gym') { const n = (s.ex || []).filter(logged).length; return [n ? `zapsané cviky: ${n}` : 'klepni a zapiš cviky', s.min > 0 && `${s.min} min`].filter(Boolean).join(' · '); }
   return s.min > 0 ? `${s.min} min` : 'klepni a zapiš';
 }
 
@@ -220,7 +220,7 @@ function vWeek() {
     return list.length ? `<span class="${d === list.length ? 'full' : ''}">${TYPES[t]} ${d}/${list.length}</span>` : '';
   }).join('');
   const row = s => `<div class="row">${doneBtn(s, `data-done="${esc(s.id)}"`)}
-    <span class="dot ${esc(s.type)}"></span><button class="main" data-open="${esc(s.id)}"><span class="name">${esc(title(s))}</span><span class="sub">${esc(summary(s))}</span></button></div>`;
+    <span class="dot ${esc(s.type)}"></span><button class="main" data-open="${esc(s.id)}"><span class="name">${esc(title(s))}</span><span class="sub">${esc(summary(s))}</span>${s.note ? `<span class="sub">📝 ${esc(s.note)}</span>` : ''}</button></div>`;
   let h = '';
   if (!all.length && shown < cur) h = `<div class="card pad" style="margin-top:14px"><p>Z tohoto týdne nic zapsaného není.</p><button class="btn ghost" data-fill>Doplnit podle plánu</button></div>`;
   else if (all.length) h = `<h2>${shown < cur ? 'Nestihlo se' : 'Zbývá tento týden'}</h2><div class="card">${pool.length ? pool.map(row).join('') : '<p class="empty">Všechno splněno 🎉</p>'}</div>`;
@@ -248,13 +248,15 @@ function vProg() {
   }).join('');
   const all = allSessions().reverse();
   const table = (type, heads, cells) => {
-    const rows = all.filter(x => x.s.type === type && cells(x.s).some(Boolean)).slice(0, 15);
-    return rows.length ? `<div class="card"><table><tr><th>Datum</th>${heads.map(h => `<th>${h}</th>`).join('')}</tr>${rows.map(x => `<tr><td>${fmt(x.date)}</td>${cells(x.s).map(c => `<td>${esc(c || '–')}</td>`).join('')}</tr>`).join('')}</table></div>` : '<div class="card"><p class="empty">Zatím žádný zápis.</p></div>';
+    const rows = all.filter(x => x.s.type === type && (x.s.note || cells(x.s).some(Boolean))).slice(0, 15);
+    return rows.length ? `<div class="card"><table><tr><th>Datum</th>${heads.map(h => `<th>${h}</th>`).join('')}</tr>${rows.map(x => `<tr><td>${fmt(x.date)}</td>${cells(x.s).map(c => `<td>${esc(c || '–')}</td>`).join('')}</tr>${x.s.note ? `<tr><td></td><td colspan="${heads.length}" class="sub">📝 ${esc(x.s.note)}</td></tr>` : ''}`).join('')}</table></div>` : '<div class="card"><p class="empty">Zatím žádný zápis.</p></div>';
   };
   return `<h2>Týdny (od pondělí)</h2><div class="card"><table><tr><th>Týden</th><th>Splněno</th><th>Naběháno</th></tr>${wk}</table></div>
-    <h2>Běhy</h2>${table('run', ['Vzdálenost', 'Tempo /km'], s => [s.km > 0 ? String(s.km).replace('.', ',') + ' km' : '', s.pace])}
+    <h2>Běhy</h2>${table('run', ['Vzdálenost', 'Tempo /km', 'Čas'], s => [s.km > 0 ? String(s.km).replace('.', ',') + ' km' : '', s.pace, s.min > 0 ? s.min + ' min' : ''])}
     <h2>Plavání</h2>${table('swim', ['Vzdálenost', 'Čas'], s => [s.m > 0 ? s.m + ' m' : '', s.min > 0 ? s.min + ' min' : ''])}
     <h2>Kolo</h2>${table('bike', ['Vzdálenost', 'Čas', 'Průměr'], s => [s.km > 0 ? String(s.km).replace('.', ',') + ' km' : '', s.min > 0 ? s.min + ' min' : '', speed(s)])}
+    <h2>Gym</h2>${table('gym', ['Trénink', 'Čas'], s => [workouts[s.wo]?.name || '', s.min > 0 ? s.min + ' min' : ''])}
+    <h2>Jiné</h2>${table('other', ['Aktivita', 'Čas'], s => [s.done || s.min > 0 ? title(s) : '', s.min > 0 ? s.min + ' min' : ''])}
     <p class="sub" style="margin:16px 4px">Vývoj jednotlivých cviků najdeš po klepnutí na cvik v záložce Cviky.</p>`;
 }
 function vPlan() {
@@ -302,10 +304,10 @@ function sessionDlg(mon, id) {
 
   function draw() {
     let body = '';
-    if (s.type === 'run') body = `<div class="cols">${field('km', 'Kilometry', s.km)}${field('pace', 'Tempo (min/km)', s.pace, '5:30', 'text')}</div>`;
-    else if (s.type === 'swim') body = `<div class="cols">${field('m', 'Metry', s.m)}${field('min', 'Minuty', s.min)}</div>`;
-    else if (s.type === 'bike') body = `<div class="cols">${field('km', 'Kilometry', s.km)}${field('min', 'Minuty', s.min)}</div>`;
-    else if (s.type === 'other') body = field('min', 'Minuty', s.min);
+    if (s.type === 'run') body = `<div class="cols">${field('km', 'Kilometry', s.km)}${field('pace', 'Tempo (min/km)', s.pace, '5:30', 'text')}</div>${field('min', 'Čas (minuty)', s.min)}`;
+    else if (s.type === 'swim') body = `<div class="cols">${field('m', 'Metry', s.m)}${field('min', 'Čas (minuty)', s.min)}</div>`;
+    else if (s.type === 'bike') body = `<div class="cols">${field('km', 'Kilometry', s.km)}${field('min', 'Čas (minuty)', s.min)}</div>`;
+    else if (s.type === 'other') body = field('min', 'Čas (minuty)', s.min);
     else body = (woList().length ? `<label>Trénink<select id="wo">${woOptions(s.wo)}</select></label>` : '<p class="sub" style="margin:10px 0 0">Tip: v záložce Cviky si můžeš založit tréninky, třeba Workout A a B.</p>') + s.ex.map((e, i) => {
       const p = prevOf(e.id, date, mon + id);
       return `<div class="ex" data-i="${i}"><div class="exh"><button class="check" data-exdone aria-pressed="${!!e.done}" aria-label="Cvik hotový: ${esc(exName(e))}">✓</button>
@@ -319,12 +321,14 @@ function sessionDlg(mon, id) {
         <div class="inline" style="margin-top:8px"><input id="newEx" placeholder="Nový cvik" maxlength="60" aria-label="Nový cvik"><button class="btn ghost" id="newExBtn">Přidat</button></div>`;
     })();
     const last = s.type !== 'gym' && lastOfType ? `<p class="sub" style="margin:8px 0 0">Minule (${fmt(lastOfType.date)}): ${esc(summary(lastOfType.s))}</p>` : '';
+    if (s.type === 'gym') body += field('min', 'Čas tréninku (minuty)', s.min);
+    body += `<label>Poznámka<textarea data-f="note" rows="2" maxlength="500" placeholder="Jak to šlo, trasa, pocit…">${esc(s.note ?? '')}</textarea></label>`;
     openDlg(`<h3>${esc(title(s))}</h3><span class="sub">${s.day == null ? 'Zatím bez dne. Zapíše se k dnešku, až něco vyplníš.' : `${DAYS[s.day]} ${fmt(date)}`}</span>${body}${last}
       <label>Den<select id="move"><option value="">Bez dne</option>${DAYS.map((d, i) => `<option value="${i}" ${i === s.day ? 'selected' : ''}>${d}</option>`).join('')}</select></label>
       <div class="btns"><button class="btn danger" id="del">Odebrat</button><button class="btn ghost" id="fin">${s.done ? 'Zrušit „hotovo“' : 'Označit jako hotové'}</button><button class="btn" id="close">Zavřít</button></div>`);
     dlg.oninput = e => {
       const t = e.target, row = t.closest('.ex');
-      if (t.dataset.f) { s[t.dataset.f] = t.dataset.f === 'pace' ? t.value.trim().replace(/[.,]/, ':') : num(t.value); touch(); }
+      if (t.dataset.f) { s[t.dataset.f] = t.dataset.f === 'note' ? t.value.trim() : t.dataset.f === 'pace' ? t.value.trim().replace(/[.,]/, ':') : num(t.value); touch(); }
       else if (t.dataset.k) {
         const x = s.ex[row.dataset.i]; x[t.dataset.k] = t.dataset.k === 'sec' ? secs(t.value) : num(t.value);
         row.querySelector('.up').textContent = progress(x, prevOf(x.id, date, mon + id)); touch();
@@ -490,7 +494,7 @@ $('view').addEventListener('click', e => {
   else if (t.id === 'applyBtn') {
     const cur = mondayOf(today());
     editWeek(cur, l => {
-      const keep = l.filter(s => !s.tpl || s.pinned || hasData(s));
+      const keep = l.filter(s => !s.tpl || s.pinned || s.note || hasData(s));
       return [...keep, ...fromPlan().filter(p => !keep.some(k => k.id === p.id))];
     });
     shown = cur; view = 'week'; render();
